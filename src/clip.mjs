@@ -1,50 +1,42 @@
-// /clip/<sn>: the recording a HomeBase 2 stored for a camera's latest detection, as an mp4. The push names
-// the recording (`payload.p` from a camera, `payload.file_path` from a video doorbell) and its key
-// (`cipher`); the SDK's `downloadRecording` fetches it over the
-// station's P2P session without waking the camera, and the bundled ffmpeg muxes the elementary streams
-// it returns (no re-encode). One file per camera holds the latest clip, so nothing needs pruning.
+// HomeBase 2 clips: latest recording plus persistent per-camera recording history.
+// Historical lookup requires the recording name AND cipher ID captured from a push.
 import fs from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
-/** The ffmpeg arguments that mux `video` (read from `videoIn`) and `audio` (from `audioIn`) into `out`. */
+const VALID_SN = /^[A-Za-z0-9_-]{1,80}$/;
+const VALID_RECORDING = /^(?:h264_|h265_)?\d{14}$/;
+
 export function muxArgs({ codec, audio, fps, frames, missingFrames, durationMs }, videoIn, audioIn, out) {
   const hevc = codec === "h265";
   const args = ["-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts"];
-  // A raw stream carries no timestamps, so ffmpeg spaces the pictures evenly. With pictures missing,
-  // spacing them at the camera's rate would end the video early and pull it ahead of the audio, so they
-  // are spread over the recording's own span instead.
-  const rate = missingFrames > 0 && frames > 1 && durationMs > 0 ? ((frames - 1) * 1000) / durationMs : fps;
-  // `-r` sets the input rate. `-framerate` does not: the raw demuxer keeps the rate the stream's own
-  // timing info declares, which can differ from the rate the camera recorded at.
+  const rate = missingFrames > 0 && frames > 1 && durationMs > 0
+    ? ((frames - 1) * 1000) / durationMs : fps;
   if (rate > 0) args.push("-r", String(Math.round(rate * 1000) / 1000));
   args.push("-f", hevc ? "hevc" : "h264", "-i", videoIn);
   if (audio?.length) args.push("-f", "aac", "-i", audioIn, "-map", "0:v", "-map", "1:a");
   args.push("-c", "copy");
-  // The parameter sets travel in-band with every keyframe, which is what an `hev1` sample entry declares.
   if (hevc) args.push("-tag:v", "hev1");
   args.push("-movflags", "+faststart", "-f", "mp4", out);
   return args;
 }
 
-/** Mux Annex-B H.264 or H.265 (+ ADTS AAC when present) into `out` with ffmpeg, stream copy only. */
 export async function muxMp4(clip, out) {
   const { video, audio } = clip;
   const inputs = [`${out}.${clip.codec === "h265" ? "h265" : "h264"}`, `${out}.aac`];
   try {
     await fs.promises.writeFile(inputs[0], video);
     if (audio?.length) await fs.promises.writeFile(inputs[1], audio);
-    const args = muxArgs(clip, inputs[0], inputs[1], out);
-    await new Promise((resolve, reject) =>
-      execFile("ffmpeg", args, { timeout: 60_000 }, (e, _out, err) => {
-        if (!e) return resolve();
-        const detail = String(err || e.message).trim();
-        reject(new Error(`ffmpeg: ${detail.slice(-200)}`));
-      }),
-    );
+    await new Promise((resolve, reject) => execFile(
+      "ffmpeg", muxArgs(clip, inputs[0], inputs[1], out), { timeout: 60_000 },
+      (e, _stdout, stderr) => e
+        ? reject(new Error(`ffmpeg: ${String(stderr || e.message).trim().slice(-200)}`))
+        : resolve(),
+    ));
   } catch (e) {
-    await fs.promises.rm(out, { force: true }); // no half-written file left behind
+    await fs.promises.rm(out, { force: true });
     throw e;
   } finally {
     for (const f of inputs) await fs.promises.rm(f, { force: true });
@@ -54,79 +46,152 @@ export async function muxMp4(clip, out) {
 export function createClips(ctx) {
   const { cfg, eufy, eventImageDir } = ctx;
   const mux = ctx.muxClip ?? muxMp4;
-  const log = (...a) => ctx.eventLog?.(...a);
-  const latest = new Map(); // sn -> { recording, cipherId, at } from the camera's latest push
-  const made = new Map(); // sn -> the recording last-clip-<sn>.mp4 holds
-  const builds = new Map(); // sn -> { recording, done } for the build in progress
+  const log = (...args) => ctx.eventLog?.(...args);
+  const latest = new Map();
+  const history = new Map(); // sn -> Map(recording -> {recording, cipherId, at})
+  const made = new Map();
+  const builds = new Map(); // latest builds by sn
+  const historicalBuilds = new Map(); // historical builds by sn/recording
+  const historyFile = path.join(eventImageDir, "clip-history.json");
 
-  /**
-   * `push` listener: remember the recording a detection named. A camera names it in `p`; a video doorbell
-   * (T8214, T8213 on a HomeBase 2) sends no `p` and names it in `file_path`, codec-prefixed
-   * (`h264_yyyyMMddHHmmss`), which is the name the station stores it under, so it is kept as-is.
-   */
+  // Read persisted metadata once. Invalid records are ignored rather than trusted.
+  try {
+    const stored = JSON.parse(fs.readFileSync(historyFile, "utf8"));
+    for (const [sn, records] of Object.entries(stored)) {
+      if (!VALID_SN.test(sn) || !Array.isArray(records)) continue;
+      const byName = new Map();
+      for (const item of records) {
+        if (!VALID_RECORDING.test(item?.recording ?? "")) continue;
+        if (!Number.isSafeInteger(item.cipherId) || item.cipherId < 0) continue;
+        if (!Number.isFinite(item.at) || item.at < 0) continue;
+        byName.set(item.recording, { recording: item.recording, cipherId: item.cipherId, at: item.at });
+      }
+      if (byName.size) history.set(sn, byName);
+    }
+  } catch (e) {
+    if (e.code !== "ENOENT") log(`clip history could not be loaded: ${e.message}`);
+  }
+
+  // Serialize writes; atomic rename prevents a partial JSON file on interruption.
+  let writes = Promise.resolve();
+  function persistHistory() {
+    const snapshot = JSON.stringify(Object.fromEntries(
+      [...history].map(([sn, records]) => [sn, [...records.values()]]),
+    ));
+    writes = writes.catch(() => {}).then(async () => {
+      const temp = `${historyFile}.${randomUUID()}.tmp`;
+      try {
+        await fs.promises.writeFile(temp, snapshot, { mode: 0o600 });
+        await fs.promises.rename(temp, historyFile);
+      } finally {
+        await fs.promises.rm(temp, { force: true });
+      }
+    });
+    writes.catch((e) => log(`clip history write failed: ${e.message}`));
+  }
+
   function noteRecording(ev) {
+    const sn = ev?.deviceSn;
     const recording = ev?.payload?.p ?? ev?.payload?.file_path;
-    if (!ev?.deviceSn || typeof recording !== "string" || ev.cipher === undefined) return;
-    if (latest.get(ev.deviceSn)?.recording === recording) return; // a repeat of the same push
-    latest.set(ev.deviceSn, { recording, cipherId: ev.cipher, at: Date.now() });
+    const cipherId = Number(ev?.cipher);
+    if (!VALID_SN.test(sn ?? "") || !VALID_RECORDING.test(recording ?? "")) return;
+    if (ev?.cipher === undefined || !Number.isSafeInteger(cipherId) || cipherId < 0) return;
+    if (latest.get(sn)?.recording === recording) return;
+    const item = { recording, cipherId, at: Date.now() };
+    latest.set(sn, item);
+    const records = history.get(sn) ?? new Map();
+    records.set(recording, item);
+    history.set(sn, records);
+    persistHistory();
   }
 
-  async function build(sn, cam, { recording, cipherId, at }, file) {
-    // The station is still writing the recording right after the push; how it answers then is not
-    // established, so wait until the clip length has elapsed.
-    const wait = at + cfg.clipSettleMs - Date.now();
-    if (wait > 0) await sleep(wait);
-    const clip = await cam.downloadRecording({ recording, cipherId });
-    const tmp = `${file}.tmp`;
-    await mux(clip, tmp);
-    await fs.promises.rename(tmp, file);
-    made.set(sn, recording);
-    log(
-      `/clip ${sn} → recording ${recording}: ${clip.frames} frames, ${clip.missingFrames} missing, ` +
-        `${clip.durationMs} ms${clip.audio?.length ? ", with audio" : ""}`,
-    );
-    return fs.promises.readFile(file);
-  }
-
-  /** The latest detection's clip for `sn`: `{ mp4 }`, or `{ status, error, reason? }`. */
-  async function clipFor(sn) {
-    let cam;
+  async function cameraFor(sn) {
+    if (!VALID_SN.test(sn ?? "")) return { status: 400, error: "invalid camera id" };
     try {
-      cam = (await eufy.getDevice(sn)).camera?.();
+      const cam = (await eufy.getDevice(sn)).camera?.();
+      if (typeof cam?.downloadRecording !== "function")
+        return { status: 404, error: "no stored recordings on this device" };
+      return { cam };
     } catch (e) {
       return { status: 404, error: String(e?.message ?? e) };
     }
-    if (typeof cam?.downloadRecording !== "function")
-      return { status: 404, error: "no stored recordings on this device" };
+  }
+
+  async function build(sn, cam, item, file, isLatest) {
+    const wait = item.at + (cfg.clipSettleMs ?? 30_000) - Date.now();
+    if (wait > 0) await sleep(wait);
+    const clip = await cam.downloadRecording({ recording: item.recording, cipherId: item.cipherId });
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    try {
+      await mux(clip, tmp);
+      await fs.promises.rename(tmp, file);
+    } finally {
+      await fs.promises.rm(tmp, { force: true });
+    }
+    if (isLatest) made.set(sn, item.recording);
+    log(`/clip ${sn} -> recording ${item.recording}: ${clip.frames} frames, ${clip.missingFrames} missing, ${clip.durationMs} ms${clip.audio?.length ? ", with audio" : ""}`);
+    return fs.promises.readFile(file);
+  }
+
+  function failure(e, sn, recording) {
+    log(`/clip ${sn} -> recording ${recording} failed: ${e?.message ?? e}`);
+    return e?.reason
+      ? { status: 502, error: String(e.message), reason: e.reason }
+      : { status: 500, error: String(e?.message ?? e) };
+  }
+
+  // Existing latest-clip API, preserved for the current dashboard tile.
+  async function clipFor(sn) {
+    const found = await cameraFor(sn);
+    if (!found.cam) return found;
     const last = latest.get(sn);
     if (!last) return { status: 409, error: "no recording named by a push since the bridge started" };
     const file = path.join(eventImageDir, `last-clip-${sn}.mp4`);
     if (made.get(sn) === last.recording) {
-      try {
-        return { mp4: await fs.promises.readFile(file) };
-      } catch {
-        made.delete(sn); // gone from disk: build it again
-      }
+      try { return { mp4: await fs.promises.readFile(file) }; }
+      catch { made.delete(sn); }
     }
-    // One build per camera at a time: callers asking for the same recording share it, and a newer
-    // recording waits for the one in progress so the file ends up holding the newer clip.
     let current = builds.get(sn);
     if (current?.recording !== last.recording) {
       const previous = current?.done.catch(() => {}) ?? Promise.resolve();
       const entry = { recording: last.recording };
-      entry.done = previous.then(() => build(sn, cam, last, file));
-      entry.done.finally(() => builds.get(sn) === entry && builds.delete(sn)).catch(() => {});
+      entry.done = previous.then(() => build(sn, found.cam, last, file, true));
+      entry.done.finally(() => { if (builds.get(sn) === entry) builds.delete(sn); }).catch(() => {});
       builds.set(sn, (current = entry));
     }
-    try {
-      return { mp4: await current.done };
-    } catch (e) {
-      log(`/clip ${sn} → recording ${last.recording} failed: ${e?.message ?? e}`);
-      return e?.reason
-        ? { status: 502, error: String(e.message), reason: e.reason }
-        : { status: 500, error: String(e?.message ?? e) };
-    }
+    try { return { mp4: await current.done }; }
+    catch (e) { return failure(e, sn, last.recording); }
   }
 
-  return { noteRecording, clipFor };
+  // New direct lookup: only recordings whose cipher was captured are eligible.
+  async function clipByRecording(sn, recording) {
+    if (!VALID_SN.test(sn ?? "") || !VALID_RECORDING.test(recording ?? ""))
+      return { status: 400, error: "invalid camera id or recording name" };
+    const item = history.get(sn)?.get(recording);
+    if (!item) return { status: 404, error: "recording/cipher not in captured history" };
+    const found = await cameraFor(sn);
+    if (!found.cam) return found;
+    const file = path.join(eventImageDir, `clip-${sn}-${recording}.mp4`);
+    try { return { mp4: await fs.promises.readFile(file) }; }
+    catch { /* download on demand */ }
+    const key = `${sn}/${recording}`;
+    let pending = historicalBuilds.get(key);
+    if (!pending) {
+      pending = build(sn, found.cam, item, file, false);
+      historicalBuilds.set(key, pending);
+      pending.finally(() => { if (historicalBuilds.get(key) === pending) historicalBuilds.delete(key); }).catch(() => {});
+    }
+    try { return { mp4: await pending }; }
+    catch (e) { return failure(e, sn, recording); }
+  }
+
+  // Safe metadata for an authenticated future route: do NOT expose cipher IDs.
+  function listCapturedClips(sn) {
+    if (!VALID_SN.test(sn ?? "")) return [];
+    return [...(history.get(sn)?.values() ?? [])]
+      .sort((a, b) => b.at - a.at)
+      .map(({ recording, at }) => ({ recording, at }));
+  }
+
+  return { noteRecording, clipFor, clipByRecording, listCapturedClips };
 }
