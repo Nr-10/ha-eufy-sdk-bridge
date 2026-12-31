@@ -127,4 +127,4 @@ export function createHttpHandler(ctx) {
     return json(res, 404, { error: "not found" });
   };
 }
-ttps://github.com/Nr-10/ha-eufy-sdk-bridge/blob/homebase2-history-test/src/http-routes.mjs
+
