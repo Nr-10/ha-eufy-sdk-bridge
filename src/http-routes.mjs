@@ -1,9 +1,5 @@
-h// HTTP routes for the Eufy bridge, including captured HomeBase 2 clips.
-import {
-  cameraView,
-  requestedView,
-  requestedOutputResolution,
-} from "./camera-views.mjs";
+// HTTP routes for the Eufy bridge, including captured HomeBase 2 clips.
+import { cameraView, requestedView, requestedOutputResolution } from "./camera-views.mjs";
 import { json, html, statusPage } from "./http-util.mjs";
 import { createStreamClients } from "./routes/stream-clients.mjs";
 import { createTalkbackRoute } from "./routes/talkback.mjs";
@@ -13,16 +9,9 @@ import { createStreamRoute } from "./routes/stream.mjs";
 
 export function createHttpHandler(ctx) {
   const { cfg, SCHEMA_VERSION } = ctx;
-  const { openStreamClient, dropClient, deviceModel } =
-    createStreamClients(ctx);
+  const { openStreamClient, dropClient, deviceModel } = createStreamClients(ctx);
   const { flags } = ctx.state;
-  const {
-    streaming,
-    idleSuspended,
-    activeStreams,
-    lastPullAttempt,
-    rtspLastActive,
-  } = ctx.state;
+  const { streaming, idleSuspended, activeStreams, lastPullAttempt, rtspLastActive } = ctx.state;
   const openFeeds = new Map();
   const failedLeases = new WeakSet();
   const dropWhenIdle = new WeakSet();
@@ -58,9 +47,7 @@ export function createHttpHandler(ctx) {
         idleSuspended: [...idleSuspended],
         streamIdleMs: cfg.streamIdleMs,
         pushConnected: flags.pushConnected,
-        pushIdleSec: flags.pushConnected
-          ? 0
-          : Math.round((Date.now() - flags.pushSince) / 1000),
+        pushIdleSec: flags.pushConnected ? 0 : Math.round((Date.now() - flags.pushSince) / 1000),
         imageVault: flags.imageVault,
       });
     }
@@ -73,9 +60,7 @@ export function createHttpHandler(ctx) {
           auth: ctx.authStatus(),
           sessionLost: flags.sessionLost,
           pushConnected: flags.pushConnected,
-          pushIdleSec: flags.pushConnected
-            ? 0
-            : Math.round((Date.now() - flags.pushSince) / 1000),
+          pushIdleSec: flags.pushConnected ? 0 : Math.round((Date.now() - flags.pushSince) / 1000),
           streaming: [...streaming],
           idleSuspended: [...idleSuspended],
           bridgeId: ctx.bridgeId,
@@ -87,18 +72,11 @@ export function createHttpHandler(ctx) {
         error: "not authenticated",
         auth: ctx.authStatus(),
       });
-    if (kind === "talkback" && sn && req.method === "POST")
-      return talkback(req, res, { sn });
+    if (kind === "talkback" && sn && req.method === "POST") return talkback(req, res, { sn });
 
     let view = 0;
     let outputResolution;
-    if (
-      (kind === "stream" ||
-        kind === "snapshot" ||
-        kind === "audio" ||
-        kind === "last-screen") &&
-      sn
-    ) {
+    if ((kind === "stream" || kind === "snapshot" || kind === "audio" || kind === "last-screen") && sn) {
       try {
         view = requestedView(url.searchParams);
         outputResolution = requestedOutputResolution(url.searchParams);
@@ -118,13 +96,10 @@ export function createHttpHandler(ctx) {
 
     // New historical clip endpoints. WARNING: ready is not user authorization.
     // Do not expose this bridge to untrusted networks without an auth proxy.
-    if (kind === "clip-history" && sn)
-      return media.clipHistory(req, res, route);
+    if (kind === "clip-history" && sn) return media.clipHistory(req, res, route);
     if (kind === "clip-by-name" && sn) return media.clipByName(req, res, route);
 
-    if ((kind === "stream" || kind === "audio") && sn)
-      return stream(req, res, route);
+    if ((kind === "stream" || kind === "audio") && sn) return stream(req, res, route);
     return json(res, 404, { error: "not found" });
   };
 }
-
