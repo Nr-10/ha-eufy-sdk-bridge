@@ -23,13 +23,9 @@ export function createStoredMediaRoutes(ctx) {
     try {
       if (view !== 0) {
         const cam = (await eufy.getDevice(sn)).camera?.();
-        if (!cameraViews(cam).includes(view))
-          return json(res, 404, { error: "unsupported camera view", view });
+        if (!cameraViews(cam).includes(view)) return json(res, 404, { error: "unsupported camera view", view });
       }
-      const [jpeg, st] = await Promise.all([
-        fs.promises.readFile(file),
-        fs.promises.stat(file),
-      ]);
+      const [jpeg, st] = await Promise.all([fs.promises.readFile(file), fs.promises.stat(file)]);
       res.writeHead(200, {
         "content-type": "image/jpeg",
         "content-length": jpeg.length,
@@ -66,9 +62,7 @@ export function createStoredMediaRoutes(ctx) {
         return res.end(newer);
       }
       fs.writeFile(file, jpeg, () => {});
-      ctx.eventLog?.(
-        `/event-image ${sn} → 200 live thumbnail (${jpeg.length}B) — Last event updated`,
-      );
+      ctx.eventLog?.(`/event-image ${sn} → 200 live thumbnail (${jpeg.length}B) — Last event updated`);
       res.writeHead(200, {
         "content-type": "image/jpeg",
         "content-length": jpeg.length,
@@ -124,23 +118,18 @@ export function createStoredMediaRoutes(ctx) {
   // NEW: clips captured since historical recording tracking was enabled.
   // Intended path: GET /clip-history/<sn> (do not expose cipher IDs).
   async function clipHistory(req, res, { sn }) {
-    if (req.method !== "GET")
-      return json(res, 405, { error: "method not allowed" });
-    if (typeof ctx.listCapturedClips !== "function")
-      return json(res, 404, { error: "clip history unavailable" });
+    if (req.method !== "GET") return json(res, 405, { error: "method not allowed" });
+    if (typeof ctx.listCapturedClips !== "function") return json(res, 404, { error: "clip history unavailable" });
     return json(res, 200, { recordings: ctx.listCapturedClips(sn) });
   }
 
   // NEW: GET /clip-by-name/<sn>/<recording> (exact stored name, including h265_ prefix).
   async function clipByName(req, res, { url, sn }) {
-    if (req.method !== "GET")
-      return json(res, 405, { error: "method not allowed" });
+    if (req.method !== "GET") return json(res, 405, { error: "method not allowed" });
     const parts = url.pathname.split("/");
-    if (parts.length !== 4 || !parts[3])
-      return json(res, 400, { error: "recording name required" });
+    if (parts.length !== 4 || !parts[3]) return json(res, 400, { error: "recording name required" });
     const name = parts[3].replace(/\.mp4$/, "");
-    if (!/^(?:h264_|h265_)?\d{14}$/.test(name))
-      return json(res, 400, { error: "invalid recording name" });
+    if (!/^(?:h264_|h265_)?\d{14}$/.test(name)) return json(res, 400, { error: "invalid recording name" });
     const out = (await ctx.clipByRecording?.(sn, name)) ?? {
       status: 404,
       error: "direct clip lookup unavailable",
@@ -174,8 +163,7 @@ export function createStoredMediaRoutes(ctx) {
       status: 404,
       error: "recordings unavailable",
     };
-    if (!out.mp4)
-      return json(res, out.status, { error: out.error, reason: out.reason });
+    if (!out.mp4) return json(res, out.status, { error: out.error, reason: out.reason });
     return sendMp4(res, out);
   }
 
