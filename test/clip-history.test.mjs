@@ -119,3 +119,24 @@ test("clip by name: handles missing recordings", async () => {
 
   assert.equal(result.status, 404);
 });
+test("clip by name: serves the requested MP4", async () => {
+  const name = "20260101120000";
+  const mp4 = Buffer.from("MP4 test data");
+  const calls = [];
+
+  const routes = setup({
+    clipByRecording: async (sn, recordingName) => {
+      calls.push({ sn, recordingName });
+      return { mp4 };
+    },
+  });
+
+  const result = await request(routes.clipByName, `/clip-by-name/CAM1/${name}`);
+
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["content-type"], "video/mp4");
+  assert.equal(result.headers["content-length"], mp4.length);
+  assert.deepEqual(result.body, mp4);
+
+  assert.deepEqual(calls, [{ sn: "CAM1", recordingName: name }]);
+});
