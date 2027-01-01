@@ -6,8 +6,9 @@ RUN apk add --no-cache nodejs
 # Create application directory
 WORKDIR /app
 
-# Copy NVR server and interface
+# Copy NVR server, security helper and interface
 COPY server.mjs /app/server.mjs
+COPY security.mjs /app/security.mjs
 COPY www/ /app/www/
 
 # Internal NVR webserver port
