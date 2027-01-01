@@ -1,0 +1,25 @@
+name: "Eufy NVR Test"
+version: "0.1.0"
+slug: "eufy_nvr_test"
+description: "Testversie van de Eufy NVR-webinterface"
+url: "https://github.com/Nr-10/ha-eufy-sdk-bridge"
+
+arch:
+  - amd64
+  - aarch64
+
+startup: application
+boot: manual
+init: false
+
+ingress: true
+ingress_port: 8099
+ingress_entry: /
+
+panel_icon: mdi:cctv
+panel_title: Eufy NVR
+
+ports: {}
+
+options: {}
+schema: {}
