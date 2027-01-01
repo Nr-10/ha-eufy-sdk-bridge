@@ -39,7 +39,7 @@ jobs:
         run: node --test nvr-addon/security.test.mjs
       - name: Build local smoke-test image
         run: docker build -t eufy-nvr-smoke:test ./nvr-addon
-        
+
       - name: Test NVR webserver
         run: |
           docker run -d \
