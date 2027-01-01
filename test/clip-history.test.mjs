@@ -49,19 +49,13 @@ function json(result) {
 }
 
 test("history: returns multiple recordings", async () => {
-  const recordings = [
-    { name: "20260101120000" },
-    { name: "20260101130000" },
-  ];
+  const recordings = [{ name: "20260101120000" }, { name: "20260101130000" }];
 
   const routes = setup({
     listCapturedClips: () => recordings,
   });
 
-  const result = await request(
-    routes.clipHistory,
-    "/clip-history/CAM1",
-  );
+  const result = await request(routes.clipHistory, "/clip-history/CAM1");
 
   assert.equal(result.status, 200);
   assert.deepEqual(json(result).recordings, recordings);
@@ -70,10 +64,7 @@ test("history: returns multiple recordings", async () => {
 test("history: returns an empty list", async () => {
   const routes = setup();
 
-  const result = await request(
-    routes.clipHistory,
-    "/clip-history/CAM1",
-  );
+  const result = await request(routes.clipHistory, "/clip-history/CAM1");
 
   assert.equal(result.status, 200);
   assert.deepEqual(json(result).recordings, []);
@@ -96,10 +87,7 @@ test("history: handles unavailable history", async () => {
     listCapturedClips: undefined,
   });
 
-  const result = await request(
-    routes.clipHistory,
-    "/clip-history/CAM1",
-  );
+  const result = await request(routes.clipHistory, "/clip-history/CAM1");
 
   assert.equal(result.status, 404);
 });
