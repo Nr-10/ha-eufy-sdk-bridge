@@ -73,11 +73,7 @@ test("history: returns an empty list", async () => {
 test("history: rejects unsupported methods", async () => {
   const routes = setup();
 
-  const result = await request(
-    routes.clipHistory,
-    "/clip-history/CAM1",
-    "POST",
-  );
+  const result = await request(routes.clipHistory, "/clip-history/CAM1", "POST");
 
   assert.equal(result.status, 405);
 });
@@ -95,11 +91,7 @@ test("history: handles unavailable history", async () => {
 test("clip by name: rejects unsupported methods", async () => {
   const routes = setup();
 
-  const result = await request(
-    routes.clipByName,
-    "/clip-by-name/CAM1/20260101120000",
-    "POST",
-  );
+  const result = await request(routes.clipByName, "/clip-by-name/CAM1/20260101120000", "POST");
 
   assert.equal(result.status, 405);
 });
@@ -114,10 +106,7 @@ test("clip by name: rejects invalid recording names", async () => {
     },
   });
 
-  const result = await request(
-    routes.clipByName,
-    "/clip-by-name/CAM1/invalid-name",
-  );
+  const result = await request(routes.clipByName, "/clip-by-name/CAM1/invalid-name");
 
   assert.equal(result.status, 400);
   assert.equal(called, false);
@@ -126,10 +115,7 @@ test("clip by name: rejects invalid recording names", async () => {
 test("clip by name: handles missing recordings", async () => {
   const routes = setup();
 
-  const result = await request(
-    routes.clipByName,
-    "/clip-by-name/CAM1/20260101120000",
-  );
+  const result = await request(routes.clipByName, "/clip-by-name/CAM1/20260101120000");
 
   assert.equal(result.status, 404);
 });
