@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
-const SUPERVISOR_IP = "172.30.32.2";
-
-function isAllowedAddress(address) {
-  if (!address) return false;
-
-  const normalized = address.startsWith("::ffff:") ? address.slice(7) : address;
-
-  return normalized === SUPERVISOR_IP;
-}
+import { isAllowedAddress } from "./security.mjs";
 
 test("security: accepts Home Assistant Supervisor address", () => {
   assert.equal(isAllowedAddress("172.30.32.2"), true);
