@@ -35,3 +35,35 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
           tags: eufy-nvr-addon:test
+      - name: Build local smoke-test image
+        run: docker build -t eufy-nvr-smoke:test ./nvr-addon
+
+      - name: Test NVR webserver
+        run: |
+          docker run -d \
+            --name eufy-nvr-smoke \
+            -p 127.0.0.1:8099:8099 \
+            eufy-nvr-smoke:test
+
+          for i in $(seq 1 20); do
+            if curl --fail --silent \
+              http://127.0.0.1:8099/healthz \
+              -o /tmp/nvr-health.json; then
+              break
+            fi
+            sleep 1
+          done
+
+          grep -q '"ok":true' /tmp/nvr-health.json
+
+          curl --fail --silent \
+            http://127.0.0.1:8099/ \
+            -o /tmp/nvr-index.html
+
+          grep -q 'Eufy NVR' /tmp/nvr-index.html
+
+      - name: Cleanup test container
+        if: always()
+        run: |
+          docker logs eufy-nvr-smoke || true
+          docker rm -f eufy-nvr-smoke || true
