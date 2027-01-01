@@ -35,9 +35,11 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
           tags: eufy-nvr-addon:test
+      - name: Test NVR security helper
+        run: node --test nvr-addon/security.test.mjs
       - name: Build local smoke-test image
         run: docker build -t eufy-nvr-smoke:test ./nvr-addon
-
+        
       - name: Test NVR webserver
         run: |
           docker run -d \
