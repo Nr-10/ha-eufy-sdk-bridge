@@ -81,7 +81,7 @@ jobs:
             http://127.0.0.1:8099/ \
             -o /tmp/nvr-head.txt
 
-          grep -q "200" /tmp/nvr-head.txt 
+          grep -q "200" /tmp/nvr-head.txt
 
       - name: Cleanup test container
         if: always()
