@@ -1,166 +1,165 @@
 <!DOCTYPE html>
 <html lang="nl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Eufy NVR</title>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Eufy NVR</title>
 
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+    <style>
+      * {
+        box-sizing: border-box;
+      }
 
-    body {
-      margin: 0;
-      background: #101722;
-      color: #f1f5f9;
-      font-family: Arial, sans-serif;
-    }
+      body {
+        margin: 0;
+        background: #101722;
+        color: #f1f5f9;
+        font-family: Arial, sans-serif;
+      }
 
-    header {
-      background: #1b2636;
-      padding: 20px;
-      border-bottom: 2px solid #2563eb;
-    }
+      header {
+        background: #1b2636;
+        padding: 20px;
+        border-bottom: 2px solid #2563eb;
+      }
 
-    header h1 {
-      margin: 0;
-      color: #60a5fa;
-    }
+      header h1 {
+        margin: 0;
+        color: #60a5fa;
+      }
 
-    header p {
-      margin-bottom: 0;
-      color: #94a3b8;
-    }
+      header p {
+        margin-bottom: 0;
+        color: #94a3b8;
+      }
 
-    main {
-      max-width: 1400px;
-      margin: auto;
-      padding: 20px;
-    }
+      main {
+        max-width: 1400px;
+        margin: auto;
+        padding: 20px;
+      }
 
-    .toolbar {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
+      .toolbar {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
 
-    select,
-    input,
-    button {
-      padding: 12px;
-      border-radius: 8px;
-      border: 1px solid #475569;
-      font-size: 15px;
-    }
+      select,
+      input,
+      button {
+        padding: 12px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        font-size: 15px;
+      }
 
-    select,
-    input {
-      background: #1e293b;
-      color: white;
-    }
+      select,
+      input {
+        background: #1e293b;
+        color: white;
+      }
 
-    button {
-      background: #2563eb;
-      color: white;
-      cursor: pointer;
-    }
+      button {
+        background: #2563eb;
+        color: white;
+        cursor: pointer;
+      }
 
-    button:hover {
-      background: #1d4ed8;
-    }
+      button:hover {
+        background: #1d4ed8;
+      }
 
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-    }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+      }
 
-    .card {
-      background: #1e293b;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid #334155;
-    }
+      .card {
+        background: #1e293b;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid #334155;
+      }
 
-    .card h3 {
-      padding: 15px;
-      margin: 0;
-    }
+      .card h3 {
+        padding: 15px;
+        margin: 0;
+      }
 
-    .camera {
-      aspect-ratio: 16 / 9;
-      background: #020617;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #94a3b8;
-    }
+      .camera {
+        aspect-ratio: 16 / 9;
+        background: #020617;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+      }
 
-    .section {
-      margin-top: 30px;
-    }
+      .section {
+        margin-top: 30px;
+      }
 
-    video {
-      width: 100%;
-      background: black;
-      border-radius: 10px;
-    }
+      video {
+        width: 100%;
+        background: black;
+        border-radius: 10px;
+      }
 
-    .recordings {
-      background: #1e293b;
-      border-radius: 10px;
-      padding: 20px;
-    }
+      .recordings {
+        background: #1e293b;
+        border-radius: 10px;
+        padding: 20px;
+      }
 
-    .status {
-      color: #94a3b8;
-    }
+      .status {
+        color: #94a3b8;
+      }
 
-    footer {
-      text-align: center;
-      padding: 20px;
-      color: #64748b;
-    }
-  </style>
-</head>
+      footer {
+        text-align: center;
+        padding: 20px;
+        color: #64748b;
+      }
+    </style>
+  </head>
 
-<body>
+  <body>
+    <header>
+      <h1>📹 Eufy NVR</h1>
+      <p>Home Assistant Camera Management</p>
+    </header>
 
-  <header>
-    <h1>📹 Eufy NVR</h1>
-    <p>Home Assistant Camera Management</p>
-  </header>
+    <main>
+      <h2>Cameraoverzicht</h2>
 
-  <main>
+      <div class="toolbar">
+        <select id="cameraSelect">
+          <option value="camera1">Camera 1</option>
+          <option value="camera2">Camera 2</option>
+          <option value="camera3">Camera 3</option>
+        </select>
 
-    <h2>Cameraoverzicht</h2>
-
-    <div class="toolbar">
-      <select id="cameraSelect">
-        <option value="camera1">Camera 1</option>
-        <option value="camera2">Camera 2</option>
-        <option value="camera3">Camera 3</option>
-      </select>
-
-      <button id="liveButton" type="button">
-        Live bekijken
-      </button>
-    </div>
-
-    <div class="grid">
-
-      <div class="card">
-        <h3>Camera 1</h3>
-        <div class="camera">📷 Livebeeld niet verbonden</div>
+        <button id="liveButton" type="button">Live bekijken</button>
       </div>
 
-      <div class="card">
-        <h3>Camera 2</h3>
-        <div class="camera">📷 Livebeeld niet verbonden</div>
-      </div>
+      <div class="grid">
+        <div class="card">
+          <h3>Camera 1</h3>
+          <div class="camera">📷 Livebeeld niet verbonden</div>
+        </div>
 
-      <div class="card">
-        <h3>Camera 3</h3>
-      
+        <div class="card">
+          <h3>Camera 2</h3>
+          <div class="camera">📷 Livebeeld niet verbonden</div>
+        </div>
+
+        <div class="card">
+          <h3>Camera 3</h3>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
