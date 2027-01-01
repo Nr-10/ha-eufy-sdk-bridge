@@ -160,6 +160,54 @@
           <h3>Camera 3</h3>
         </div>
       </div>
+      <section class="section">
+        <h2>📅 Opnamegeschiedenis</h2>
+
+        <div class="toolbar">
+          <input type="date" id="recordingDate" />
+
+          <button id="searchButton" type="button">Opnames zoeken</button>
+        </div>
+
+        <div class="recordings">
+          <p id="recordingStatus" class="status" role="status">Nog geen opnames geladen.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>▶️ Videospeler</h2>
+
+        <video id="player" controls preload="none"></video>
+
+        <p id="playerStatus" class="status" role="status">Selecteer later een opname om deze af te spelen.</p>
+      </section>
     </main>
+    <script>
+      const cameraSelect = document.getElementById("cameraSelect");
+      const recordingDate = document.getElementById("recordingDate");
+      const recordingStatus = document.getElementById("recordingStatus");
+      const playerStatus = document.getElementById("playerStatus");
+
+      document.getElementById("liveButton").addEventListener("click", () => {
+        const camera = cameraSelect.selectedOptions[0].textContent;
+
+        playerStatus.textContent = "Liveweergave voor " + camera + " wordt in een volgende versie gekoppeld.";
+
+        playerStatus.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      });
+
+      document.getElementById("searchButton").addEventListener("click", () => {
+        if (!recordingDate.value) {
+          recordingStatus.textContent = "Selecteer eerst een datum.";
+          return;
+        }
+
+        recordingStatus.textContent =
+          "Opnames voor " + recordingDate.value + " kunnen worden opgehaald zodra de bridge gekoppeld is.";
+      });
+    </script>
   </body>
 </html>
