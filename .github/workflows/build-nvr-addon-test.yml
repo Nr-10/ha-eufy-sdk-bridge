@@ -62,6 +62,27 @@ jobs:
 
           grep -q 'Eufy NVR' /tmp/nvr-index.html
 
+          # /index.html must return the same interface
+          curl --fail --silent \
+            http://127.0.0.1:8099/index.html \
+            -o /tmp/nvr-index-direct.html
+
+          cmp /tmp/nvr-index.html /tmp/nvr-index-direct.html
+
+          # Unknown routes must return HTTP 404
+          status=$(curl --silent --output /dev/null \
+            --write-out "%{http_code}" \
+            http://127.0.0.1:8099/does-not-exist)
+
+          test "$status" = "404"
+
+          # HEAD must return HTTP 200 without a response body
+          curl --fail --silent --head \
+            http://127.0.0.1:8099/ \
+            -o /tmp/nvr-head.txt
+
+          grep -q "200" /tmp/nvr-head.txt 
+
       - name: Cleanup test container
         if: always()
         run: |
