@@ -1,0 +1,43 @@
+name: Build HomeBase 2 NVR Test
+
+on:
+  push:
+    branches:
+      - homebase2-history-test
+    paths:
+      - ".github/workflows/build-nvr-test.yml"
+      - "Dockerfile"
+      - "package.json"
+      - "package-lock.json"
+      - "server.mjs"
+      - "streams.mjs"
+      - "go2rtc-config.mjs"
+      - "src/**"
+      - "bin/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-nvr:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build NVR test image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: homebase2-nvr:test
+          cache-from: type=gha
+          cache-to:
