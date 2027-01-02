@@ -20,7 +20,7 @@ const server = http.createServer(async (req, res) => {
     res.end("Forbidden");
     return;
   }
-  
+
   const url = new URL(req.url, "http://localhost");
 
   if (req.method !== "GET" && req.method !== "HEAD") {
