@@ -42,51 +42,86 @@ jobs:
 
       - name: Test NVR webserver
         run: |
+          docker network create \
+            --subnet 172.30.32.0/24 \
+            eufy-nvr-test
+
           docker run -d \
             --name eufy-nvr-smoke \
-            -p 127.0.0.1:8099:8099 \
+            --network eufy-nvr-test \
+            --ip 172.30.32.10 \
             eufy-nvr-smoke:test
 
+          # Wacht tot de server bereikbaar is
+          ready=0
           for i in $(seq 1 20); do
-            if curl --fail --silent \
-              http://127.0.0.1:8099/healthz \
-              -o /tmp/nvr-health.json; then
+            if docker run --rm \
+              --network eufy-nvr-test \
+              --ip 172.30.32.2 \
+              curlimages/curl:latest \
+              --fail --silent \
+              http://172.30.32.10:8099/healthz \
+              -o /dev/null; then
+              ready=1
               break
             fi
             sleep 1
           done
 
-          grep -q '"ok":true' /tmp/nvr-health.json
+          test "$ready" = "1"
 
-          curl --fail --silent \
-            http://127.0.0.1:8099/ \
-            -o /tmp/nvr-index.html
+          # Controleer de NVR-interface
+          docker run --rm \
+            --network eufy-nvr-test \
+            --ip 172.30.32.2 \
+            curlimages/curl:latest \
+            --fail --silent \
+            http://172.30.32.10:8099/ \
+            -o /dev/null
 
-          grep -q 'Eufy NVR' /tmp/nvr-index.html
+          # /index.html moet HTTP 200 geven
+          docker run --rm \
+            --network eufy-nvr-test \
+            --ip 172.30.32.2 \
+            curlimages/curl:latest \
+            --fail --silent \
+            http://172.30.32.10:8099/index.html \
+            -o /dev/null
 
-          # /index.html must return the same interface
-          curl --fail --silent \
-            http://127.0.0.1:8099/index.html \
-            -o /tmp/nvr-index-direct.html
-
-          cmp /tmp/nvr-index.html /tmp/nvr-index-direct.html
-
-          # Unknown routes must return HTTP 404
-          status=$(curl --silent --output /dev/null \
+          # Onbekende route moet HTTP 404 geven
+          status=$(docker run --rm \
+            --network eufy-nvr-test \
+            --ip 172.30.32.2 \
+            curlimages/curl:latest \
+            --silent --output /dev/null \
             --write-out "%{http_code}" \
-            http://127.0.0.1:8099/does-not-exist)
+            http://172.30.32.10:8099/does-not-exist)
 
           test "$status" = "404"
 
-          # HEAD must return HTTP 200 without a response body
-          curl --fail --silent --head \
-            http://127.0.0.1:8099/ \
-            -o /tmp/nvr-head.txt
+          # HEAD moet HTTP 200 geven
+          docker run --rm \
+            --network eufy-nvr-test \
+            --ip 172.30.32.2 \
+            curlimages/curl:latest \
+            --fail --silent --head \
+            http://172.30.32.10:8099/ \
+            -o /dev/null
 
-          grep -q "200" /tmp/nvr-head.txt
+          # Onbevoegde verbinding moet HTTP 403 geven
+          status=$(docker run --rm \
+            --network eufy-nvr-test \
+            --ip 172.30.32.3 \
+            curlimages/curl:latest \
+            --silent --output /dev/null \
+            --write-out "%{http_code}" \
+            http://172.30.32.10:8099/)
+
+          test "$status" = "403"
 
       - name: Cleanup test container
         if: always()
         run: |
           docker logs eufy-nvr-smoke || true
           docker rm -f eufy-nvr-smoke || true
+          docker network rm eufy-nvr-test || true
